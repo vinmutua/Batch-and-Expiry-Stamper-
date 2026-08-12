@@ -1,0 +1,807 @@
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+
+<style>
+  :root {
+    --bg: #f3f6f5;
+    --panel: #ffffff;
+    --ink: #12302e;
+    --ink-soft: #4f6863;
+    --line: #d7e2df;
+    --teal: #0f7a72;
+    --teal-dark: #0a5d57;
+    --amber: #b5762c;
+    --mono: 'IBM Plex Mono', ui-monospace, monospace;
+    --display: 'Space Grotesk', ui-sans-serif, sans-serif;
+    --body: 'Inter', ui-sans-serif, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  .app {
+    font-family: var(--body);
+    color: var(--ink);
+    background: var(--bg);
+    min-height: 100%;
+    padding: 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .app__header {
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 16px;
+  }
+
+  .app__title {
+    font-family: var(--display);
+    font-weight: 700;
+    font-size: 22px;
+    letter-spacing: -0.01em;
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .app__title .tag {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--teal-dark);
+    background: #e4f2ef;
+    border: 1px solid #bfe0d9;
+    border-radius: 4px;
+    padding: 3px 7px;
+    letter-spacing: 0.02em;
+  }
+
+  .app__subtitle {
+    font-size: 13px;
+    color: var(--ink-soft);
+    max-width: 60ch;
+    margin: 8px 0 0 0;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.85fr);
+    gap: 20px;
+    align-items: start;
+  }
+
+  @media (max-width: 860px) {
+    .grid { grid-template-columns: 1fr; }
+  }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 18px;
+  }
+
+  .panel__label {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--teal-dark);
+    margin: 0 0 12px 0;
+  }
+
+  .upload-zone {
+    border: 1.5px dashed #a9c6c1;
+    border-radius: 8px;
+    padding: 36px 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+    color: var(--ink-soft);
+  }
+
+  .upload-zone:hover, .upload-zone.dragover {
+    border-color: var(--teal);
+    background: #f0f8f6;
+  }
+
+  .upload-zone strong {
+    color: var(--ink);
+    display: block;
+    font-size: 14px;
+    margin-bottom: 4px;
+  }
+
+  .upload-zone small { font-size: 12px; }
+
+  #fileInput { display: none; }
+
+  .canvas-wrap {
+    position: relative;
+    overflow: auto;
+    max-height: 640px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: #eef2f1;
+    cursor: crosshair;
+  }
+
+  .canvas-wrap canvas {
+    display: block;
+    background: #fff;
+  }
+
+  .marker-num {
+    position: absolute;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--amber);
+    color: #fff;
+    font-family: var(--mono);
+    font-weight: 600;
+    font-size: 10.5px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transform: translate(-50%, -50%);
+    box-shadow: 0 0 0 2px #fff, 0 1px 3px rgba(0,0,0,0.3);
+    pointer-events: none;
+  }
+
+  .text-preview {
+    position: absolute;
+    pointer-events: none;
+    color: #111;
+    white-space: nowrap;
+  }
+  .text-preview i { font-style: italic; }
+  .text-preview b { font-weight: 700; }
+  .text-preview div { line-height: 1.35; }
+
+  .coord-readout {
+    position: absolute;
+    bottom: 8px;
+    right: 10px;
+    font-family: var(--mono);
+    font-size: 11px;
+    background: rgba(18, 48, 46, 0.85);
+    color: #eaf5f2;
+    padding: 3px 7px;
+    border-radius: 4px;
+    pointer-events: none;
+  }
+
+  .hint {
+    font-size: 12.5px;
+    color: var(--ink-soft);
+    margin-top: 10px;
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .hint .dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--amber);
+    flex: none;
+    margin-top: 5px;
+  }
+
+  .field { margin-bottom: 14px; }
+  .field label {
+    display: block;
+    font-size: 11.5px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink-soft);
+    margin-bottom: 6px;
+  }
+  .field input {
+    width: 100%;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 8px 9px;
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--ink);
+    background: #fbfdfc;
+  }
+  .field input:focus {
+    outline: none;
+    border-color: var(--teal);
+    box-shadow: 0 0 0 3px rgba(15, 122, 114, 0.12);
+  }
+
+  .field-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .style-note {
+    font-size: 12px;
+    color: var(--ink-soft);
+    background: #f6f9f8;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 10px 12px;
+    margin-bottom: 16px;
+    line-height: 1.5;
+  }
+  .style-note i { font-style: italic; }
+  .style-note b { font-weight: 700; }
+
+  .btn {
+    width: 100%;
+    border: none;
+    border-radius: 7px;
+    padding: 12px 14px;
+    font-family: var(--body);
+    font-weight: 600;
+    font-size: 14px;
+    cursor: pointer;
+    transition: background 0.15s ease, transform 0.05s ease;
+  }
+  .btn:active { transform: translateY(1px); }
+  .btn-primary { background: var(--teal); color: #fff; }
+  .btn-primary:hover:not(:disabled) { background: var(--teal-dark); }
+  .btn-primary:disabled { background: #cfe0dc; color: #7f948f; cursor: not-allowed; }
+  .btn-secondary {
+    background: transparent;
+    color: var(--ink-soft);
+    border: 1px solid var(--line);
+    margin-top: 8px;
+  }
+  .btn-secondary:hover { border-color: var(--teal); color: var(--teal-dark); }
+
+  .status { margin-top: 12px; font-size: 12.5px; min-height: 16px; }
+  .status.ok { color: var(--teal-dark); }
+  .status.err { color: #a53939; }
+  .status.pending { color: var(--ink-soft); }
+
+  .divider { border: none; border-top: 1px solid var(--line); margin: 16px 0; }
+
+  .page-select-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+    font-size: 12.5px;
+    color: var(--ink-soft);
+  }
+  .page-select-row select {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    padding: 4px 6px;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    background: #fbfdfc;
+  }
+
+  .stamp-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+
+  .stamp-card {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 10px 12px;
+    background: #fbfdfc;
+  }
+  .stamp-card__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+  .stamp-card__head-left { display: flex; align-items: center; gap: 8px; }
+  .stamp-badge {
+    width: 20px; height: 20px; border-radius: 50%;
+    background: var(--amber); color: #fff;
+    font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+    display: flex; align-items: center; justify-content: center;
+    flex: none;
+  }
+  .stamp-card__page {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--ink-soft);
+  }
+  .stamp-remove {
+    background: none;
+    border: none;
+    color: var(--ink-soft);
+    cursor: pointer;
+    font-size: 16px;
+    line-height: 1;
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+  .stamp-remove:hover { color: #a53939; background: #f7e9e9; }
+  .stamp-card .field { margin-bottom: 8px; }
+  .stamp-card .field:last-child { margin-bottom: 0; }
+  .stamp-card .field label { font-size: 10px; }
+
+  .empty-state {
+    font-size: 12.5px;
+    color: var(--ink-soft);
+    border: 1px dashed var(--line);
+    border-radius: 8px;
+    padding: 18px 14px;
+    text-align: center;
+    margin-bottom: 14px;
+  }
+</style>
+
+<div class="app">
+  <div class="app__header">
+    <h1 class="app__title">Invoice Stamper <span class="tag">batch + expiry, per line item</span></h1>
+    <p class="app__subtitle">Drop in any generated invoice PDF, click each product row you want to stamp, fill in its batch number and expiry, then download. Everything runs in your browser — no invoice data leaves this tab.</p>
+  </div>
+
+  <div class="grid">
+    <div class="panel">
+      <p class="panel__label">01 &nbsp;Invoice</p>
+
+      <div class="upload-zone" id="uploadZone">
+        <strong>Click to choose a PDF, or drag one in</strong>
+        <small>Works with any QuickBooks-generated invoice</small>
+      </div>
+      <input type="file" id="fileInput" accept="application/pdf" />
+
+      <div id="pageSelectRow" class="page-select-row" style="display:none;">
+        <span id="pageInfo">Page 1 of 1</span>
+        <select id="pageSelect"></select>
+      </div>
+
+      <div class="canvas-wrap" id="canvasWrap" style="display:none;">
+        <canvas id="pdfCanvas"></canvas>
+        <div class="coord-readout" id="coordReadout" style="display:none;"></div>
+      </div>
+
+      <p class="hint" id="hintText"><span class="dot"></span>Upload a PDF to begin.</p>
+    </div>
+
+    <div class="panel">
+      <p class="panel__label">02 &nbsp;Stamps</p>
+
+      <div class="field">
+        <label for="stampStyle">Layout</label>
+        <select id="stampStyle">
+          <option value="two-line">Two lines (Batch No / Expiry stacked)</option>
+          <option value="compact">Compact (one line)</option>
+        </select>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label for="fontSize">Font size</label>
+          <input type="number" id="fontSize" value="8.5" min="6" max="14" step="0.5" />
+        </div>
+        <div class="field" id="lineGapField">
+          <label for="lineGap">Line gap</label>
+          <input type="number" id="lineGap" value="11" min="7" max="20" step="0.5" />
+        </div>
+      </div>
+
+      <div class="style-note" id="styleNote"><i>Batch No:</i> <b>MEM001</b> &nbsp;/&nbsp; <i>Expiry:</i> 20310401 — labels in italics, batch number in bold, exactly as written to the PDF.</div>
+
+      <hr class="divider" />
+
+      <div id="stampListWrap">
+        <div class="empty-state" id="emptyState">Click a product row on the invoice to add its first stamp.</div>
+        <div class="stamp-list" id="stampList"></div>
+      </div>
+
+      <button class="btn btn-primary" id="downloadBtn" disabled>Download stamped invoice</button>
+      <button class="btn btn-secondary" id="clearAllBtn" style="display:none;">Clear all stamps</button>
+      <div class="status pending" id="statusMsg"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
+
+  const uploadZone = document.getElementById('uploadZone');
+  const fileInput = document.getElementById('fileInput');
+  const canvasWrap = document.getElementById('canvasWrap');
+  const pdfCanvas = document.getElementById('pdfCanvas');
+  const coordReadout = document.getElementById('coordReadout');
+  const hintText = document.getElementById('hintText');
+  const pageSelectRow = document.getElementById('pageSelectRow');
+  const pageSelect = document.getElementById('pageSelect');
+  const pageInfo = document.getElementById('pageInfo');
+  const downloadBtn = document.getElementById('downloadBtn');
+  const clearAllBtn = document.getElementById('clearAllBtn');
+  const statusMsg = document.getElementById('statusMsg');
+  const fontSizeInput = document.getElementById('fontSize');
+  const lineGapInput = document.getElementById('lineGap');
+  const lineGapField = document.getElementById('lineGapField');
+  const stampStyleSelect = document.getElementById('stampStyle');
+  const styleNote = document.getElementById('styleNote');
+  const stampListEl = document.getElementById('stampList');
+  const emptyState = document.getElementById('emptyState');
+
+  const ctx = pdfCanvas.getContext('2d');
+
+  let originalBytes = null;
+  let pdfJsDoc = null;
+  let currentPageIndex = 0;
+  let numPages = 1;
+  let renderScale = 1.5;
+  let pageHeightPts = 0;
+
+  let stamps = []; // { id, pageIndex, xPts, yPts, xPx, yPx, batchNo, expiry }
+  let stampCounter = 0;
+  let lastBatchNo = 'MEM001';
+  let lastExpiry = '20310401';
+  let stampStyle = 'two-line';
+
+  function setStatus(msg, kind) {
+    statusMsg.textContent = msg;
+    statusMsg.className = 'status ' + (kind || 'pending');
+  }
+
+  function loadSettings() {
+    try {
+      window.storage.get('invoice-stamper-settings', false).then(function (res) {
+        if (res && res.value) {
+          const s = JSON.parse(res.value);
+          if (s.batchNo) lastBatchNo = s.batchNo;
+          if (s.expiry) lastExpiry = s.expiry;
+          if (s.fontSize) fontSizeInput.value = s.fontSize;
+          if (s.lineGap) lineGapInput.value = s.lineGap;
+          if (s.stampStyle) { stampStyle = s.stampStyle; stampStyleSelect.value = s.stampStyle; }
+          applyStampStyleVisibility();
+        }
+      }).catch(function () {});
+    } catch (e) {}
+  }
+
+  function saveSettings() {
+    try {
+      const payload = JSON.stringify({
+        batchNo: lastBatchNo,
+        expiry: lastExpiry,
+        fontSize: fontSizeInput.value,
+        lineGap: lineGapInput.value,
+        stampStyle: stampStyle
+      });
+      window.storage.set('invoice-stamper-settings', payload, false).catch(function () {});
+    } catch (e) {}
+  }
+
+  loadSettings();
+
+  uploadZone.addEventListener('click', function () { fileInput.click(); });
+  uploadZone.addEventListener('dragover', function (e) { e.preventDefault(); uploadZone.classList.add('dragover'); });
+  uploadZone.addEventListener('dragleave', function () { uploadZone.classList.remove('dragover'); });
+  uploadZone.addEventListener('drop', function (e) {
+    e.preventDefault();
+    uploadZone.classList.remove('dragover');
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+  });
+  fileInput.addEventListener('change', function () {
+    if (fileInput.files && fileInput.files[0]) handleFile(fileInput.files[0]);
+  });
+
+  function handleFile(file) {
+    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+      setStatus('That is not a PDF file.', 'err');
+      return;
+    }
+    setStatus('Reading PDF...', 'pending');
+    resetStamps();
+    const reader = new FileReader();
+    reader.onload = function () {
+      originalBytes = new Uint8Array(reader.result);
+      openPdf(originalBytes.slice());
+    };
+    reader.onerror = function () { setStatus('Could not read that file.', 'err'); };
+    reader.readAsArrayBuffer(file);
+  }
+
+  function openPdf(bytesForViewing) {
+    pdfjsLib.getDocument({ data: bytesForViewing }).promise.then(function (doc) {
+      pdfJsDoc = doc;
+      numPages = doc.numPages;
+      currentPageIndex = 0;
+      pageSelect.innerHTML = '';
+      for (let i = 1; i <= numPages; i++) {
+        const opt = document.createElement('option');
+        opt.value = i - 1;
+        opt.textContent = 'Page ' + i;
+        pageSelect.appendChild(opt);
+      }
+      pageSelectRow.style.display = numPages > 1 ? 'flex' : 'none';
+      pageInfo.textContent = 'Page 1 of ' + numPages;
+      renderPage(0);
+      uploadZone.querySelector('strong').textContent = 'PDF loaded — choose a different file';
+      setStatus('Click each product row you want to stamp.', 'pending');
+    }).catch(function (err) {
+      setStatus('Could not open that PDF: ' + err.message, 'err');
+    });
+  }
+
+  pageSelect.addEventListener('change', function () {
+    currentPageIndex = parseInt(pageSelect.value, 10);
+    pageInfo.textContent = 'Page ' + (currentPageIndex + 1) + ' of ' + numPages;
+    renderPage(currentPageIndex);
+  });
+
+  function renderPage(pageIndex) {
+    pdfJsDoc.getPage(pageIndex + 1).then(function (page) {
+      const viewport = page.getViewport({ scale: renderScale });
+      pageHeightPts = page.getViewport({ scale: 1 }).height;
+      pdfCanvas.width = viewport.width;
+      pdfCanvas.height = viewport.height;
+      page.render({ canvasContext: ctx, viewport: viewport }).promise.then(function () {
+        canvasWrap.style.display = 'block';
+        renderMarkers();
+      });
+    });
+  }
+
+  pdfCanvas.addEventListener('click', function (e) {
+    if (!originalBytes) return;
+    const rect = pdfCanvas.getBoundingClientRect();
+    const xPx = e.clientX - rect.left;
+    const yPx = e.clientY - rect.top;
+    const xPts = xPx / renderScale;
+    const yPts = pageHeightPts - (yPx / renderScale);
+
+    stampCounter += 1;
+    const stamp = {
+      id: stampCounter,
+      pageIndex: currentPageIndex,
+      xPts: xPts, yPts: yPts, xPx: xPx, yPx: yPx,
+      batchNo: lastBatchNo,
+      expiry: lastExpiry
+    };
+    stamps.push(stamp);
+
+    renderMarkers();
+    renderStampList();
+    updateDownloadState();
+    setStatus(stamps.length + ' stamp' + (stamps.length === 1 ? '' : 's') + ' placed. Edit values on the right if needed.', 'ok');
+  });
+
+  pdfCanvas.addEventListener('mousemove', function (e) {
+    const rect = pdfCanvas.getBoundingClientRect();
+    const xPx = e.clientX - rect.left;
+    const yPx = e.clientY - rect.top;
+    const xPts = (xPx / renderScale).toFixed(1);
+    const yPts = (pageHeightPts - (yPx / renderScale)).toFixed(1);
+    coordReadout.style.display = 'block';
+    coordReadout.textContent = xPts + ', ' + yPts + ' pt';
+  });
+  pdfCanvas.addEventListener('mouseleave', function () { coordReadout.style.display = 'none'; });
+
+  function resetStamps() {
+    stamps = [];
+    stampCounter = 0;
+    renderMarkers();
+    renderStampList();
+    updateDownloadState();
+  }
+  clearAllBtn.addEventListener('click', function () {
+    resetStamps();
+    setStatus('All stamps cleared.', 'pending');
+  });
+
+  function escapeHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  function markerPreviewHtml(stamp) {
+    const batchNo = stamp.batchNo || 'MEM001';
+    const expiry = stamp.expiry || '20310401';
+    if (stampStyle === 'compact') {
+      return '<div><i>Batch No:</i> <b>' + escapeHtml(batchNo) + '</b>&nbsp;&nbsp;&nbsp;<i>Expiry:</i> ' + escapeHtml(expiry) + '</div>';
+    }
+    return '<div><i>Batch No:</i> <b>' + escapeHtml(batchNo) + '</b></div>' +
+           '<div><i>Expiry:</i> ' + escapeHtml(expiry) + '</div>';
+  }
+
+  function renderMarkers() {
+    canvasWrap.querySelectorAll('.marker-num, .text-preview').forEach(function (el) { el.remove(); });
+
+    const fontSize = parseFloat(fontSizeInput.value) || 8.5;
+    const lineGap = parseFloat(lineGapInput.value) || 11;
+    const fontPx = fontSize * renderScale * 0.98;
+    const lineGapPx = lineGap * renderScale;
+
+    stamps.forEach(function (stamp, idx) {
+      if (stamp.pageIndex !== currentPageIndex) return;
+
+      const marker = document.createElement('div');
+      marker.className = 'marker-num';
+      marker.style.left = stamp.xPx + 'px';
+      marker.style.top = stamp.yPx + 'px';
+      marker.textContent = (idx + 1);
+      canvasWrap.appendChild(marker);
+
+      const preview = document.createElement('div');
+      preview.className = 'text-preview';
+      preview.setAttribute('data-stamp-id', stamp.id);
+      preview.style.left = stamp.xPx + 'px';
+      preview.style.top = (stamp.yPx - fontPx) + 'px';
+      preview.style.fontSize = fontPx + 'px';
+      preview.style.fontFamily = 'Helvetica, Arial, sans-serif';
+      preview.innerHTML = markerPreviewHtml(stamp);
+      if (stampStyle === 'two-line') {
+        const lines = preview.querySelectorAll('div');
+        if (lines[1]) lines[1].style.marginTop = (lineGapPx - fontPx) + 'px';
+      }
+      canvasWrap.appendChild(preview);
+    });
+  }
+
+  function updateMarkerPreview(stamp) {
+    const preview = canvasWrap.querySelector('.text-preview[data-stamp-id="' + stamp.id + '"]');
+    if (preview) preview.innerHTML = markerPreviewHtml(stamp);
+  }
+
+  function renderStampList() {
+    if (stamps.length === 0) {
+      emptyState.style.display = 'block';
+      stampListEl.innerHTML = '';
+      return;
+    }
+    emptyState.style.display = 'none';
+
+    let html = '';
+    stamps.forEach(function (stamp, idx) {
+      const pageTag = numPages > 1 ? '<span class="stamp-card__page">p' + (stamp.pageIndex + 1) + '</span>' : '';
+      html +=
+        '<div class="stamp-card" data-id="' + stamp.id + '">' +
+          '<div class="stamp-card__head">' +
+            '<div class="stamp-card__head-left"><span class="stamp-badge">' + (idx + 1) + '</span>' + pageTag + '</div>' +
+            '<button class="stamp-remove" type="button" title="Remove this stamp">&times;</button>' +
+          '</div>' +
+          '<div class="field">' +
+            '<label>Batch No</label>' +
+            '<input type="text" class="batch-input" value="' + escapeHtml(stamp.batchNo) + '" />' +
+          '</div>' +
+          '<div class="field">' +
+            '<label>Expiry</label>' +
+            '<input type="text" class="expiry-input" value="' + escapeHtml(stamp.expiry) + '" />' +
+          '</div>' +
+        '</div>';
+    });
+    stampListEl.innerHTML = html;
+  }
+
+  stampListEl.addEventListener('input', function (e) {
+    const card = e.target.closest('.stamp-card');
+    if (!card) return;
+    const id = parseInt(card.dataset.id, 10);
+    const stamp = stamps.find(function (s) { return s.id === id; });
+    if (!stamp) return;
+    if (e.target.classList.contains('batch-input')) { stamp.batchNo = e.target.value; lastBatchNo = e.target.value; }
+    if (e.target.classList.contains('expiry-input')) { stamp.expiry = e.target.value; lastExpiry = e.target.value; }
+    updateMarkerPreview(stamp);
+    saveSettings();
+  });
+
+  stampListEl.addEventListener('click', function (e) {
+    if (!e.target.classList.contains('stamp-remove')) return;
+    const card = e.target.closest('.stamp-card');
+    const id = parseInt(card.dataset.id, 10);
+    stamps = stamps.filter(function (s) { return s.id !== id; });
+    renderMarkers();
+    renderStampList();
+    updateDownloadState();
+    setStatus(stamps.length + ' stamp' + (stamps.length === 1 ? '' : 's') + ' remaining.', 'pending');
+  });
+
+  [fontSizeInput, lineGapInput].forEach(function (el) {
+    el.addEventListener('input', function () {
+      renderMarkers();
+      saveSettings();
+    });
+  });
+
+  function applyStampStyleVisibility() {
+    if (stampStyle === 'compact') {
+      lineGapField.style.display = 'none';
+      styleNote.innerHTML = '<i>Batch No:</i> <b>MEM001</b> &nbsp;&nbsp;&nbsp; <i>Expiry:</i> 20310401 — one line, labels in italics, batch number in bold.';
+    } else {
+      lineGapField.style.display = 'block';
+      styleNote.innerHTML = '<i>Batch No:</i> <b>MEM001</b> &nbsp;/&nbsp; <i>Expiry:</i> 20310401 — labels in italics, batch number in bold, exactly as written to the PDF.';
+    }
+  }
+  applyStampStyleVisibility();
+
+  stampStyleSelect.addEventListener('change', function () {
+    stampStyle = stampStyleSelect.value;
+    applyStampStyleVisibility();
+    renderMarkers();
+    saveSettings();
+  });
+
+  function updateDownloadState() {
+    downloadBtn.disabled = stamps.length === 0;
+    clearAllBtn.style.display = stamps.length > 0 ? 'inline-block' : 'none';
+    downloadBtn.textContent = stamps.length > 0
+      ? 'Download stamped invoice (' + stamps.length + ' stamp' + (stamps.length === 1 ? '' : 's') + ')'
+      : 'Click a product row first';
+  }
+
+  downloadBtn.addEventListener('click', async function () {
+    if (!stamps.length || !originalBytes) return;
+    setStatus('Stamping PDF...', 'pending');
+    downloadBtn.disabled = true;
+    try {
+      const { PDFDocument, StandardFonts, rgb } = PDFLib;
+      const pdfDoc = await PDFDocument.load(originalBytes);
+      const pages = pdfDoc.getPages();
+
+      const helv = await pdfDoc.embedFont(StandardFonts.Helvetica);
+      const helvOblique = await pdfDoc.embedFont(StandardFonts.HelveticaOblique);
+      const helvBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+
+      const fontSize = parseFloat(fontSizeInput.value) || 8.5;
+      const lineGap = parseFloat(lineGapInput.value) || 11;
+
+      stamps.forEach(function (stamp) {
+        const page = pages[stamp.pageIndex];
+        const batchNo = stamp.batchNo || 'MEM001';
+        const expiry = stamp.expiry || '20310401';
+        const x = stamp.xPts;
+
+        if (stampStyle === 'compact') {
+          const y = stamp.yPts;
+          let cx = x;
+          const label1 = 'Batch No: ';
+          page.drawText(label1, { x: cx, y: y, size: fontSize, font: helvOblique, color: rgb(0, 0, 0) });
+          cx += helvOblique.widthOfTextAtSize(label1, fontSize);
+          page.drawText(batchNo, { x: cx, y: y, size: fontSize, font: helvBold, color: rgb(0, 0, 0) });
+          cx += helvBold.widthOfTextAtSize(batchNo, fontSize);
+          const label2 = '   Expiry: ';
+          page.drawText(label2, { x: cx, y: y, size: fontSize, font: helvOblique, color: rgb(0, 0, 0) });
+          cx += helvOblique.widthOfTextAtSize(label2, fontSize);
+          page.drawText(expiry, { x: cx, y: y, size: fontSize, font: helv, color: rgb(0, 0, 0) });
+        } else {
+          const y1 = stamp.yPts;
+          const y2 = stamp.yPts - lineGap;
+
+          const label1 = 'Batch No: ';
+          page.drawText(label1, { x: x, y: y1, size: fontSize, font: helvOblique, color: rgb(0, 0, 0) });
+          const w1 = helvOblique.widthOfTextAtSize(label1, fontSize);
+          page.drawText(batchNo, { x: x + w1, y: y1, size: fontSize, font: helvBold, color: rgb(0, 0, 0) });
+
+          const label2 = 'Expiry: ';
+          page.drawText(label2, { x: x, y: y2, size: fontSize, font: helvOblique, color: rgb(0, 0, 0) });
+          const w2 = helvOblique.widthOfTextAtSize(label2, fontSize);
+          page.drawText(expiry, { x: x + w2, y: y2, size: fontSize, font: helv, color: rgb(0, 0, 0) });
+        }
+      });
+
+      const stampedBytes = await pdfDoc.save();
+      const blob = new Blob([stampedBytes], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'invoice-stamped.pdf';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+
+      setStatus('Downloaded ' + stamps.length + ' stamp' + (stamps.length === 1 ? '' : 's') + '. Upload the next invoice to do another.', 'ok');
+    } catch (err) {
+      setStatus('Something went wrong: ' + err.message, 'err');
+    } finally {
+      downloadBtn.disabled = stamps.length === 0;
+    }
+  });
+})();
+</script>
